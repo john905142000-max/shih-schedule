@@ -72,7 +72,9 @@ class SchoolCrawler:
         week_num = ""
         day_dates = {}
 
-        ref_year = int(week_str.split('-')[0])
+        ref_parts = week_str.split('-')
+        ref_year = int(ref_parts[0])
+        ref_month = int(ref_parts[1])
 
         for w in root.findall('wIndex'):
             wid = w.get('id')
@@ -90,7 +92,12 @@ class SchoolCrawler:
                 if m:
                     d_idx = int(wid[1])
                     mm, dd = int(m.group(1)), int(m.group(2))
-                    day_dates[d_idx] = f"{ref_year:04d}-{mm:02d}-{dd:02d}"
+                    yr = ref_year
+                    if ref_month == 1 and mm == 12:
+                        yr = ref_year - 1
+                    elif ref_month == 12 and mm == 1:
+                        yr = ref_year + 1
+                    day_dates[d_idx] = f"{yr:04d}-{mm:02d}-{dd:02d}"
 
         courses = []
         for pidx in root.findall('pIndex'):

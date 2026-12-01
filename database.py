@@ -83,7 +83,11 @@ def init_db():
     }
     for k, v in defaults.items():
         cursor.execute('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', (k, v))
-        
+
+    # Clean up historical cross-year 2027-12 bug and Nov+ Monday remedial classes
+    cursor.execute("UPDATE courses SET date = replace(date, '2027-12-', '2026-12-') WHERE week_str = '2027-01-02' AND date LIKE '2027-12-%'")
+    cursor.execute("DELETE FROM courses WHERE date >= '2026-11-01' AND day = 1 AND (period = 0 OR is_morning_remedial = 1)")
+
     conn.commit()
     conn.close()
 
@@ -138,10 +142,13 @@ def save_crawled_courses(semester_data):
             ))
             
         # 2. Insert Morning Study Remedial Teaching for days in remedial_days (週一、週三、週四 Period 0)
+        # Note: Monday morning remedial ended after October 2026
         day_dates = w_data.get('day_dates', {})
         for day in remedial_days:
             if day in day_dates and day_dates[day]:
                 d_str = day_dates[day]
+                if day == 1 and d_str >= '2026-11-01':
+                    continue
                 cursor.execute('''
                     INSERT INTO courses (
                         week_str, week_num, date, day, period, subject, class_name,
@@ -158,6 +165,8 @@ def save_crawled_courses(semester_data):
                     remedial_subject, f"{remedial_subject} (早自修)", now_str
                 ))
 
+    cursor.execute("UPDATE courses SET date = replace(date, '2027-12-', '2026-12-') WHERE week_str = '2027-01-02' AND date LIKE '2027-12-%'")
+    cursor.execute("DELETE FROM courses WHERE date >= '2026-11-01' AND day = 1 AND (period = 0 OR is_morning_remedial = 1)")
     cursor.execute('UPDATE settings SET value=? WHERE key="last_sync_time"', (now_str,))
     conn.commit()
     conn.close()
