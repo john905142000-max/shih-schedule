@@ -106,6 +106,15 @@ def save_crawled_courses(semester_data):
     remedial_subject = row_sub['value'] if row_sub else '學習扶助'
 
     for week_key, w_data in semester_data.items():
+        # 0. Clear existing school-crawled courses for this week's dates so moved/cancelled classes don't linger
+        day_dates_vals = [d for d in w_data.get('day_dates', {}).values() if d]
+        if day_dates_vals:
+            placeholders = ','.join(['?'] * len(day_dates_vals))
+            cursor.execute(
+                f'DELETE FROM courses WHERE date IN ({placeholders}) AND is_morning_remedial = 0',
+                day_dates_vals
+            )
+
         # 1. Insert/Update crawled courses
         for c in w_data['courses']:
             if not c['date']:
