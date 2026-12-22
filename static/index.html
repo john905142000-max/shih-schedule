@@ -833,11 +833,10 @@
 
   function toggleCourseCanceled(courseKey) {
     const map = getCanceledMap();
-    if (map[courseKey]) {
-      delete map[courseKey];
-    } else {
-      map[courseKey] = true;
-    }
+    const st = getLocalSettings();
+    const targetCourse = getAllCourses().find(c => (c.is_manual ? `manual_${c.id}` : `${c.date}_p${c.period}`) === courseKey);
+    const currentlyCanceled = targetCourse ? isCourseCanceled(targetCourse, st, map) : !!map[courseKey];
+    map[courseKey] = !currentlyCanceled;
     saveCanceledMap(map);
     
     // Refresh all views
@@ -987,8 +986,21 @@
     return v === true || v === 1 || v === '1' || v === 'true';
   }
 
+  function getSubOutInfo(c) {
+    if (!c || c.is_manual) return null;
+    const subj = c.subject || '';
+    const raw = c.raw_text || '';
+    if (/\[(公代|自代|代)\]/.test(subj)) return null;
+    const m = raw.match(/\/\s*([^/\[\]]+?)\s*\[(公代|自代|代)\]/);
+    if (m) {
+      return { teacher: m[1].trim(), tag: m[2], label: `${m[1].trim()}[${m[2]}]` };
+    }
+    return null;
+  }
+
   function isSubCourse(c) {
     if (!c) return false;
+    if (getSubOutInfo(c)) return false;
     const raw = (c.raw_text || '') + ' ' + (c.subject || '') + ' ' + (c.note || '') + ' ' + (c.course_type || '');
     return boolSafe(c.is_substitute) || c.course_type === 'substitute' || raw.includes('[代]') || raw.includes('[自代]') || raw.includes('[公代]') || raw.includes('代課');
   }
@@ -1019,7 +1031,8 @@
 
   function isCourseCanceled(c, st, canceledMap) {
     const courseKey = c.is_manual ? `manual_${c.id}` : `${c.date}_p${c.period}`;
-    if (canceledMap[courseKey]) return true;
+    if (Object.prototype.hasOwnProperty.call(canceledMap, courseKey)) return !!canceledMap[courseKey];
+    if (getSubOutInfo(c)) return true;
 
     // Check start and end date range settings
     const isMorning = isRemedialCourse(c);
@@ -1064,12 +1077,16 @@
       const isSub = isSubCourse(c);
       const isP8 = isPeriod8Course(c);
       const isAdj = isAdjustedCourse(c);
+      const subOut = getSubOutInfo(c);
       const canceled = isCourseCanceled(c, st, canceledMap);
       const courseKey = c.is_manual ? `manual_${c.id}` : `${c.date}_p${c.period}`;
 
       let badge = '';
       let cardBg = 'bg-white/10 hover:bg-white/20';
-      if (canceled) {
+      if (canceled && subOut) {
+        badge = `<span class="px-1.5 py-0.5 rounded bg-rose-500 text-white text-[10px] font-bold">${subOut.teacher}[${subOut.tag}]</span>`;
+        cardBg = 'bg-rose-900/30 border border-rose-400/40 opacity-85';
+      } else if (canceled) {
         badge = `<span class="px-1.5 py-0.5 rounded bg-slate-500 text-white text-[10px] font-bold">已停課/未開課</span>`;
         cardBg = 'bg-slate-800/40 border border-slate-600 opacity-60';
       } else if (isMorning) {
@@ -1192,12 +1209,16 @@
           const isSub = isSubCourse(cell);
           const isP8 = isPeriod8Course(cell);
           const isAdj = isAdjustedCourse(cell);
+          const subOut = getSubOutInfo(cell);
           const canceled = isCourseCanceled(cell, st, canceledMap);
           const courseKey = cell.is_manual ? `manual_${cell.id}` : `${cell.date}_p${cell.period}`;
 
           let bg = 'bg-blue-50 border-blue-200 text-blue-900';
           let badge = '';
-          if (canceled) {
+          if (canceled && subOut) {
+            bg = 'bg-rose-50 border-rose-300 text-rose-900';
+            badge = `<span class="px-1.5 py-0.5 rounded bg-rose-500 text-white text-[10px] font-bold block mb-1">${subOut.teacher}[${subOut.tag}] ($0)</span>`;
+          } else if (canceled) {
             bg = 'bg-slate-100 border-slate-300 text-slate-400 opacity-60';
             badge = `<span class="px-1.5 py-0.5 rounded bg-slate-400 text-white text-[10px] font-bold block mb-1">停課/未開課 ($0)</span>`;
           } else if (cell.is_manual && isSub) {
@@ -1232,7 +1253,7 @@
                 <div class="text-xs opacity-80 mt-1 font-medium"><i class="fa-solid fa-users text-[10px] mr-1"></i>${cell.class_name} 班</div>
                 ${cell.note ? `<div class="text-[11px] text-amber-700 font-medium mt-1">${cell.note}</div>` : ''}
                 <div class="text-[10px] text-slate-400 mt-1.5 flex items-center justify-between border-t border-slate-200/50 pt-1">
-                  <span>${canceled ? '🚫 停課' : '✅ 正常'}</span>
+                  <span>${canceled ? (subOut ? `🔄 ${subOut.teacher}[${subOut.tag}]` : '🚫 停課') : '✅ 正常'}</span>
                   <span class="text-blue-600 font-semibold hover:underline">開關</span>
                 </div>
               </div>
@@ -1305,6 +1326,7 @@
     const breakdown = [];
 
     monthCourses.forEach(c => {
+      const subOut = getSubOutInfo(c);
       const isMorning = isRemedialCourse(c);
       const isCon = isConcurrentCourse(c);
       const isSub = isSubCourse(c);
@@ -1314,7 +1336,12 @@
       const courseKey = c.is_manual ? `manual_${c.id}` : `${c.date}_p${c.period}`;
 
       let tag = '', badge_color = '', rate = 0, amount = 0;
-      if (isMorning) {
+      if (subOut) {
+        tag = `請假被代 (${subOut.teacher}[${subOut.tag}])`;
+        badge_color = 'bg-rose-100 text-rose-800 border-rose-300';
+        rate = 0;
+        amount = 0;
+      } else if (isMorning) {
         tag = '早自修學習扶助';
         badge_color = 'bg-emerald-100 text-emerald-800 border-emerald-300';
         rate = c.amount || remRate;
