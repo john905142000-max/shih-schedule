@@ -83,13 +83,16 @@ class ScheduleAppHandler(BaseHTTPRequestHandler):
                     crawler = SchoolCrawler()
                     sem_data = crawler.fetch_current_semester('2026-09-19')
                     save_crawled_courses(sem_data)
+                    conn = get_db()
+                    total_courses = conn.execute('SELECT COUNT(*) FROM courses').fetchone()[0]
+                    conn.close()
                     now_str = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
                     set_setting('last_sync_time', now_str)
                     self.send_json({
                         'status': 'ok',
                         'message': '校網全學期課表已自動連線即時更新完成！',
                         'last_sync_time': now_str,
-                        'total_courses': 543
+                        'total_courses': total_courses
                     })
                 except Exception as e:
                     self.send_json({'status': 'error', 'message': f'同步錯誤: {e}'}, status=500)
@@ -337,6 +340,7 @@ class ScheduleAppHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header('Content-Type', content_type)
             self.send_header('Content-Length', str(len(content)))
+            self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
             self.end_headers()
             self.wfile.write(content)
         except Exception as e:

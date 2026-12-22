@@ -62,7 +62,7 @@ with open(html_path, 'r', encoding='utf-8') as f:
 
 import re
 json_str = json.dumps(courses_list, ensure_ascii=False)
-new_html = re.sub(r'const EMBEDDED_COURSES\s*=\s*\[.*?\];', f'const EMBEDDED_COURSES = {json_str};', html_content, flags=re.DOTALL)
+new_html = re.sub(r'(?:const|let)\s+EMBEDDED_COURSES\s*=\s*\[.*?\];', f'let EMBEDDED_COURSES = {json_str};', html_content, flags=re.DOTALL)
 
 with open(html_path, 'w', encoding='utf-8') as f:
     f.write(new_html)

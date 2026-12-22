@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 import re
 import html
 import datetime
+import time
 
 BASE_URL = 'https://hanshin-test.ischool.com.tw'
 LOGIN_URL = f'{BASE_URL}/ssjh/j_security_check'
